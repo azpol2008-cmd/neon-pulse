@@ -15,10 +15,15 @@ var hit_ids: Dictionary = {}
 var trail: PackedVector2Array = PackedVector2Array()
 var turn_rate: float = 6.2
 
+func _safe_dir(d: Vector2) -> Vector2:
+	if d.length_squared() < 0.0001:
+		return Vector2.RIGHT
+	return d.normalized()
+
 func setup_bullet(p_pos: Vector2, p_dir: Vector2, p_speed: float, p_damage: float, p_pierce: int, p_color: Color, p_radius: float = 6.0, p_enemy: bool = false) -> void:
 	position = p_pos
 	speed = p_speed
-	velocity = p_dir.normalized() * speed
+	velocity = _safe_dir(p_dir) * speed
 	damage = p_damage
 	pierce = p_pierce
 	color = p_color
@@ -26,13 +31,14 @@ func setup_bullet(p_pos: Vector2, p_dir: Vector2, p_speed: float, p_damage: floa
 	is_enemy = p_enemy
 	is_missile = false
 	life = 3.2 if p_enemy else 1.5
+	trail.clear()
 	trail.append(position)
 	queue_redraw()
 
 func setup_missile(p_pos: Vector2, p_dir: Vector2, p_speed: float, p_damage: float, p_splash: float, p_color: Color) -> void:
 	position = p_pos
 	speed = p_speed
-	velocity = p_dir.normalized() * speed
+	velocity = _safe_dir(p_dir) * speed
 	damage = p_damage
 	splash_radius = p_splash
 	color = p_color
@@ -40,6 +46,7 @@ func setup_missile(p_pos: Vector2, p_dir: Vector2, p_speed: float, p_damage: flo
 	is_enemy = false
 	is_missile = true
 	life = 2.6
+	trail.clear()
 	trail.append(position)
 	queue_redraw()
 
@@ -48,25 +55,28 @@ func tick(delta: float, target_pos: Vector2 = Vector2.ZERO, has_target: bool = f
 	if life <= 0.0:
 		return false
 	if is_missile and has_target:
-		var desired := (target_pos - position).normalized()
-		var cur_angle := velocity.angle()
-		var new_angle := lerp_angle(cur_angle, desired.angle(), minf(1.0, delta * turn_rate))
-		velocity = Vector2.from_angle(new_angle) * speed
+		var diff := target_pos - position
+		if diff.length_squared() > 1.0:
+			var desired := diff.normalized()
+			var cur_angle := velocity.angle()
+			var new_angle := lerp_angle(cur_angle, desired.angle(), minf(1.0, delta * turn_rate))
+			velocity = Vector2.from_angle(new_angle) * speed
 	position += velocity * delta
-	trail.append(position)
-	if trail.size() > (9 if is_missile else 5):
-		trail.remove_at(0)
+	if trail.is_empty() or trail[trail.size() - 1].distance_squared_to(position) > 4.0:
+		trail.append(position)
+		if trail.size() > (8 if is_missile else 5):
+			trail.remove_at(0)
 	queue_redraw()
 	return true
 
 func _draw() -> void:
-	# Trail in local coordinates
 	if trail.size() >= 2:
 		for i in range(trail.size() - 1):
-			var a := float(i + 1) / float(trail.size())
 			var p1 := trail[i] - position
 			var p2 := trail[i + 1] - position
-			draw_line(p1, p2, Color(color.r, color.g, color.b, a * 0.55), radius * (0.7 + a * 0.45), true)
+			if p1.distance_squared_to(p2) > 1.0:
+				var a := float(i + 1) / float(trail.size())
+				draw_line(p1, p2, Color(color.r, color.g, color.b, a * 0.52), maxf(1.5, radius * (0.65 + a * 0.4)))
 
 	if is_enemy:
 		draw_circle(Vector2.ZERO, radius * 1.55, Color(color.r, color.g, color.b, 0.25))
@@ -82,7 +92,7 @@ func _draw() -> void:
 			Vector2(-7, 5.5)
 		])
 		draw_colored_polygon(pts, color)
-		draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), Color.WHITE, 1.4, true)
+		draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), Color.WHITE, 1.5)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	else:
 		draw_set_transform(Vector2.ZERO, velocity.angle(), Vector2.ONE)

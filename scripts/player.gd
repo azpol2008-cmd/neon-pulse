@@ -234,11 +234,11 @@ func _draw() -> void:
 
 	# Dash cooldown ring subtly around player
 	if dash_timer > 0.0:
-		var prog := 1.0 - (dash_timer / maxf(dash_cooldown, 0.01))
-		draw_arc(Vector2.ZERO, 26.0, -PI * 0.5, -PI * 0.5 + TAU * prog, 28, Color(0.2, 0.95, 1.0, 0.45), 2.2, true)
+		var prog := clampf(1.0 - (dash_timer / maxf(dash_cooldown, 0.01)), 0.02, 1.0)
+		draw_arc(Vector2.ZERO, 26.0, -PI * 0.5, -PI * 0.5 + TAU * prog, 28, Color(0.2, 0.95, 1.0, 0.45), 2.2)
 	else:
 		var ready_pulse := 0.22 + 0.1 * sin(pulse_t * 6.0)
-		draw_arc(Vector2.ZERO, 26.0, 0.0, TAU, 28, Color(0.2, 0.95, 1.0, ready_pulse), 1.6, true)
+		draw_arc(Vector2.ZERO, 26.0, 0.0, TAU, 28, Color(0.2, 0.95, 1.0, ready_pulse), 1.6)
 
 	# Orbit blades drawn in player's local space
 	var blade_lvl := int(upgrades.get("orbit_blades", 0))
@@ -248,7 +248,7 @@ func _draw() -> void:
 		var b_size := 15.0 if blade_lvl >= 6 else 11.0
 		var count: int = counts[mini(blade_lvl - 1, 5)]
 		var rad: float = radii[mini(blade_lvl - 1, 5)]
-		draw_arc(Vector2.ZERO, rad, 0.0, TAU, 48, Color(0.96, 0.28, 0.88, 0.12), 1.5, true)
+		draw_arc(Vector2.ZERO, rad, 0.0, TAU, 44, Color(0.96, 0.28, 0.88, 0.14), 1.5)
 		for i in range(count):
 			var a := orbit_angle + TAU * float(i) / float(count)
 			var bp := Vector2.from_angle(a) * rad
@@ -260,7 +260,7 @@ func _draw() -> void:
 				bp - Vector2.from_angle(a) * b_size * 0.65
 			])
 			draw_colored_polygon(b_pts, Color(1.0, 0.52, 0.95))
-			draw_polyline(PackedVector2Array([b_pts[0], b_pts[1], b_pts[2], b_pts[3], b_pts[0]]), Color(1.0, 0.95, 1.0), 1.8, true)
+			draw_polyline(PackedVector2Array([b_pts[0], b_pts[1], b_pts[2], b_pts[3], b_pts[0]]), Color(1.0, 0.95, 1.0), 1.8)
 
 	# Outer neon aura
 	var glow_col := Color(1.0, 0.25, 0.35, 0.28) if hit_flash > 0.2 else Color(0.12, 0.92, 1.0, 0.18)
@@ -293,7 +293,7 @@ func _draw() -> void:
 	var fill_col := Color(1.0, 1.0, 1.0) if hit_flash > 0.25 else Color(0.05, 0.16, 0.28)
 	var edge_col := Color(1.0, 1.0, 1.0) if hit_flash > 0.25 else Color(0.18, 0.96, 1.0)
 	draw_colored_polygon(hull, fill_col)
-	draw_polyline(PackedVector2Array([hull[0], hull[1], hull[2], hull[3], hull[0]]), edge_col, 2.6, true)
+	draw_polyline(PackedVector2Array([hull[0], hull[1], hull[2], hull[3], hull[0]]), edge_col, 2.6)
 
 	# Inner core diamond
 	var core := PackedVector2Array([

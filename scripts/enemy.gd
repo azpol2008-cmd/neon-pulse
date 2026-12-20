@@ -133,8 +133,8 @@ func _draw() -> void:
 	var fill := Color(1.0, 1.0, 1.0, 0.92) if hit_flash > 0.25 else Color(c.r * 0.22, c.g * 0.22, c.b * 0.28, 0.94)
 
 	# Telegraph line for dasher
-	if kind == "dasher" and ai_state == 1:
-		draw_line(Vector2.ZERO, dash_dir * 165.0, Color(1.0, 0.4, 1.0, 0.5 + 0.3 * sin(anim_t * 32.0)), 2.5, true)
+	if kind == "dasher" and ai_state == 1 and dash_dir.length_squared() > 0.01:
+		draw_line(Vector2.ZERO, dash_dir * 165.0, Color(1.0, 0.4, 1.0, 0.5 + 0.3 * sin(anim_t * 32.0)), 2.5)
 
 	# Subtle glow halo
 	draw_circle(Vector2.ZERO, radius * (1.42 if is_boss else 1.32), Color(c.r, c.g, c.b, 0.16 if not is_boss else 0.24))
@@ -148,16 +148,19 @@ func _draw() -> void:
 				Vector2(-radius * 0.85, radius * 0.85)
 			])
 			draw_colored_polygon(pts, fill)
-			draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[0]]), c, 2.0, true)
+			draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[0]]), c, 2.0)
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		"tank":
 			var rot := anim_t * 0.8
-			var pts := PackedVector2Array()
+			var poly := PackedVector2Array()
+			var line := PackedVector2Array()
 			for i in range(6):
-				pts.append(Vector2.from_angle(rot + TAU * float(i) / 6.0) * radius)
-			pts.append(pts[0])
-			draw_colored_polygon(pts, fill)
-			draw_polyline(pts, c, 2.8, true)
+				var p := Vector2.from_angle(rot + TAU * float(i) / 6.0) * radius
+				poly.append(p)
+				line.append(p)
+			line.append(poly[0])
+			draw_colored_polygon(poly, fill)
+			draw_polyline(line, c, 2.8)
 			draw_circle(Vector2.ZERO, radius * 0.35, Color(c.r, c.g, c.b, 0.65))
 		"dasher":
 			var ang := dash_dir.angle() if ai_state >= 1 else velocity.angle()
@@ -169,28 +172,34 @@ func _draw() -> void:
 				Vector2(-radius * 0.5, radius * 0.95)
 			])
 			draw_colored_polygon(pts, fill)
-			draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), c, 2.3, true)
+			draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), c, 2.3)
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		"boss":
 			var rot := anim_t * 1.2
-			var outer := PackedVector2Array()
+			var poly := PackedVector2Array()
+			var line := PackedVector2Array()
 			var spikes := 10
 			for i in range(spikes * 2):
 				var r := radius * (1.16 if i % 2 == 0 else 0.72)
-				outer.append(Vector2.from_angle(rot + TAU * float(i) / float(spikes * 2)) * r)
-			outer.append(outer[0])
-			draw_colored_polygon(outer, fill)
-			draw_polyline(outer, c, 3.4, true)
-			draw_arc(Vector2.ZERO, radius * 0.52, -rot * 1.5, -rot * 1.5 + TAU, 24, Color(1.0, 0.85, 0.3, 0.9), 2.5, true)
+				var p := Vector2.from_angle(rot + TAU * float(i) / float(spikes * 2)) * r
+				poly.append(p)
+				line.append(p)
+			line.append(poly[0])
+			draw_colored_polygon(poly, fill)
+			draw_polyline(line, c, 3.4)
+			draw_arc(Vector2.ZERO, radius * 0.52, -rot * 1.5, -rot * 1.5 + TAU, 24, Color(1.0, 0.85, 0.3, 0.9), 2.5)
 			draw_circle(Vector2.ZERO, radius * 0.24 + sin(anim_t * 8.0) * 2.5, Color(1.0, 0.92, 0.95))
 		_: # chaser diamond
 			var rot := anim_t * 1.8
-			var pts := PackedVector2Array()
+			var poly := PackedVector2Array()
+			var line := PackedVector2Array()
 			for i in range(4):
-				pts.append(Vector2.from_angle(rot + TAU * float(i) / 4.0) * (radius * 1.05))
-			pts.append(pts[0])
-			draw_colored_polygon(pts, fill)
-			draw_polyline(pts, c, 2.3, true)
+				var p := Vector2.from_angle(rot + TAU * float(i) / 4.0) * (radius * 1.05)
+				poly.append(p)
+				line.append(p)
+			line.append(poly[0])
+			draw_colored_polygon(poly, fill)
+			draw_polyline(line, c, 2.3)
 			draw_circle(Vector2.ZERO, radius * 0.28, c)
 
 	# Small health bar if damaged (non-boss)

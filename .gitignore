@@ -1,4 +1,5 @@
 .godot/
+android/
 builds/
 *.import
 *.translation

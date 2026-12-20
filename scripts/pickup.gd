@@ -53,13 +53,13 @@ func _draw() -> void:
 	draw_circle(Vector2.ZERO, radius * 1.75 * s, Color(color.r, color.g, color.b, 0.2))
 	if kind == "heal":
 		draw_circle(Vector2.ZERO, radius * 0.95, Color(0.06, 0.22, 0.12))
-		draw_arc(Vector2.ZERO, radius * 0.95, 0.0, TAU, 16, color, 2.0, true)
+		draw_arc(Vector2.ZERO, radius * 0.95, 0.0, TAU, 16, color, 2.0)
 		draw_rect(Rect2(-2.2, -5.8, 4.4, 11.6), Color.WHITE)
 		draw_rect(Rect2(-5.8, -2.2, 11.6, 4.4), Color.WHITE)
 	elif kind == "magnet":
 		draw_circle(Vector2.ZERO, radius * 0.95, Color(0.16, 0.08, 0.28))
-		draw_arc(Vector2.ZERO, radius * 0.95, 0.0, TAU, 16, color, 2.2, true)
-		draw_arc(Vector2.ZERO, radius * 0.5, 0.0, PI, 12, Color.WHITE, 2.4, true)
+		draw_arc(Vector2.ZERO, radius * 0.95, 0.0, TAU, 16, color, 2.2)
+		draw_arc(Vector2.ZERO, radius * 0.5, 0.0, PI, 12, Color.WHITE, 2.4)
 		draw_line(Vector2(-radius * 0.5, -radius * 0.35), Vector2(-radius * 0.5, 0.0), Color.WHITE, 2.4)
 		draw_line(Vector2(radius * 0.5, -radius * 0.35), Vector2(radius * 0.5, 0.0), Color.WHITE, 2.4)
 	else:
@@ -70,4 +70,4 @@ func _draw() -> void:
 			Vector2(-radius * 0.85 * s, 0)
 		])
 		draw_colored_polygon(pts, color)
-		draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), Color.WHITE, 1.2, true)
+		draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), Color.WHITE, 1.4)

@@ -5,15 +5,15 @@ const SAMPLE_RATE := 22050
 var _players: Array[AudioStreamPlayer] = []
 var _next_player: int = 0
 var _sfx_cache: Dictionary = {}
+var _last_sfx_time: Dictionary = {}
 var _music_player: AudioStreamPlayer
 var _gem_combo: int = 0
 var _gem_combo_timer: float = 0.0
-var _last_hit_time: float = 0.0
 var muted: bool = false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	for i in range(14):
+	for i in range(10):
 		var p := AudioStreamPlayer.new()
 		p.bus = "Master"
 		add_child(p)
@@ -44,6 +44,9 @@ func set_muted(value: bool) -> void:
 		SaveManager.save_data()
 	if muted:
 		_music_player.stop()
+		for p in _players:
+			if p.playing:
+				p.stop()
 	else:
 		if not _music_player.playing:
 			_music_player.play()
@@ -53,25 +56,36 @@ func toggle_mute() -> bool:
 	return muted
 
 func _play_stream(stream: AudioStream, volume_db: float = 0.0, pitch: float = 1.0) -> void:
-	if muted or stream == null:
+	if muted or stream == null or _players.is_empty():
 		return
-	var p := _players[_next_player]
-	_next_player = (_next_player + 1) % _players.size()
-	p.stream = stream
-	p.volume_db = volume_db
-	p.pitch_scale = pitch
-	p.play()
+	# Prefer a currently idle player to avoid hot-swapping active stream on Android audio thread
+	var chosen: AudioStreamPlayer = null
+	for i in range(_players.size()):
+		var idx := (_next_player + i) % _players.size()
+		if not _players[idx].playing:
+			chosen = _players[idx]
+			_next_player = (idx + 1) % _players.size()
+			break
+	if chosen == null:
+		chosen = _players[_next_player]
+		_next_player = (_next_player + 1) % _players.size()
+		chosen.stop()
+	chosen.stream = stream
+	chosen.volume_db = volume_db
+	chosen.pitch_scale = clampf(pitch, 0.4, 2.2)
+	chosen.play()
 
 func play(sfx_name: String, volume_db: float = 0.0, pitch: float = 1.0) -> void:
-	if not _sfx_cache.has(sfx_name):
+	if muted or not _sfx_cache.has(sfx_name):
 		return
+	var now := Time.get_ticks_msec()
+	var prev := int(_last_sfx_time.get(sfx_name, 0))
+	if now - prev < 40:
+		return
+	_last_sfx_time[sfx_name] = now
 	_play_stream(_sfx_cache[sfx_name], volume_db, pitch)
 
 func play_hit() -> void:
-	var now := Time.get_ticks_msec() / 1000.0
-	if now - _last_hit_time < 0.045:
-		return
-	_last_hit_time = now
 	play("hit", -11.0, randf_range(0.85, 1.25))
 
 func play_gem() -> void:
@@ -81,25 +95,36 @@ func play_gem() -> void:
 	play("gem", -9.0, pitch)
 
 func _make_wav(samples: PackedFloat32Array, loop: bool = false) -> AudioStreamWAV:
+	var n := samples.size()
+	# Pad 2 extra samples so linear resampler at loop_end never reads out of bounds
 	var data := PackedByteArray()
-	data.resize(samples.size() * 2)
-	for i in range(samples.size()):
+	data.resize((n + 2) * 2)
+	for i in range(n):
 		var v := clampf(samples[i], -1.0, 1.0)
-		var s := int(v * 32767.0)
+		var s := clampi(int(v * 32760.0), -32767, 32767)
 		data.encode_s16(i * 2, s)
+	if loop and n > 1:
+		var s0 := clampi(int(clampf(samples[0], -1.0, 1.0) * 32760.0), -32767, 32767)
+		var s1 := clampi(int(clampf(samples[1], -1.0, 1.0) * 32760.0), -32767, 32767)
+		data.encode_s16(n * 2, s0)
+		data.encode_s16((n + 1) * 2, s1)
+	else:
+		data.encode_s16(n * 2, 0)
+		data.encode_s16((n + 1) * 2, 0)
+
 	var wav := AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
 	wav.mix_rate = SAMPLE_RATE
 	wav.stereo = false
 	wav.data = data
-	if loop:
+	if loop and n > 1:
 		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		wav.loop_begin = 0
-		wav.loop_end = samples.size()
+		wav.loop_end = n
 	return wav
 
 func _synth_tone(duration: float, freq_start: float, freq_end: float, wave: String = "sine", vol: float = 0.5, decay: float = 4.0) -> AudioStreamWAV:
-	var count := int(SAMPLE_RATE * duration)
+	var count := maxi(16, int(SAMPLE_RATE * duration))
 	var buf := PackedFloat32Array()
 	buf.resize(count)
 	var phase := 0.0
@@ -114,7 +139,7 @@ func _synth_tone(duration: float, freq_start: float, freq_end: float, wave: Stri
 			"saw":
 				sample = fmod(phase / PI, 2.0) - 1.0
 			"triangle":
-				sample = asin(sin(phase)) * (2.0 / PI)
+				sample = asin(clampf(sin(phase), -1.0, 1.0)) * (2.0 / PI)
 			"noise":
 				sample = randf_range(-1.0, 1.0)
 			_:
@@ -140,12 +165,11 @@ func _build_sfx_library() -> void:
 	_sfx_cache["select"] = _synth_tone(0.14, 523.25, 1046.5, "triangle", 0.25, 5.0)
 	_sfx_cache["gameover"] = _synth_tone(0.65, 260.0, 62.0, "saw", 0.30, 2.2)
 
-	# Level up arpeggio chord
 	var dur := 0.52
 	var count := int(SAMPLE_RATE * dur)
 	var buf := PackedFloat32Array()
 	buf.resize(count)
-	var notes := [523.25, 659.25, 783.99, 1046.5]
+	var notes: Array[float] = [523.25, 659.25, 783.99, 1046.5]
 	var phase := 0.0
 	for i in range(count):
 		var t := float(i) / float(count)
@@ -153,15 +177,14 @@ func _build_sfx_library() -> void:
 		phase += TAU * notes[ni] / float(SAMPLE_RATE)
 		var local_t := fmod(t * notes.size(), 1.0)
 		var env := exp(-local_t * 2.2) * (1.0 - t * 0.35)
-		buf[i] = (sin(phase) * 0.7 + asin(sin(phase * 2.0)) * 0.2) * env * 0.32
+		buf[i] = (sin(phase) * 0.7 + asin(clampf(sin(phase * 2.0), -1.0, 1.0)) * 0.2) * env * 0.32
 	_sfx_cache["level_up"] = _make_wav(buf)
 
-	# Victory fanfare
 	var vdur := 0.85
 	var vcount := int(SAMPLE_RATE * vdur)
 	var vbuf := PackedFloat32Array()
 	vbuf.resize(vcount)
-	var vnotes := [440.0, 554.37, 659.25, 880.0, 1108.73]
+	var vnotes: Array[float] = [440.0, 554.37, 659.25, 880.0, 1108.73]
 	var vphase := 0.0
 	for i in range(vcount):
 		var t := float(i) / float(vcount)
@@ -172,16 +195,14 @@ func _build_sfx_library() -> void:
 	_sfx_cache["victory"] = _make_wav(vbuf)
 
 func _build_ambient_loop() -> void:
-	# Subtle 120 BPM synthwave bass pulse (4 seconds = 2 bars)
 	var dur := 4.0
 	var count := int(SAMPLE_RATE * dur)
 	var buf := PackedFloat32Array()
 	buf.resize(count)
-	# A minor arpeggiated bass pattern (A1, A1, C2, G1)
-	var chord_freqs := [55.0, 55.0, 65.41, 49.0]
+	var chord_freqs: Array[float] = [55.0, 55.0, 65.41, 49.0]
 	var phase := 0.0
 	var sub_phase := 0.0
-	var step_len := 0.25 # 16th/8th feel at 120 bpm
+	var step_len := 0.25
 	for i in range(count):
 		var t := float(i) / float(SAMPLE_RATE)
 		var chord_idx := int(t) % chord_freqs.size()
@@ -191,7 +212,6 @@ func _build_ambient_loop() -> void:
 		phase += TAU * f / float(SAMPLE_RATE)
 		sub_phase += TAU * base_f * 0.5 / float(SAMPLE_RATE)
 		var raw_saw := fmod(phase / PI, 2.0) - 1.0
-		# Soft lowpass feel by blending with sine
 		var env := exp(-step_t * 3.8)
 		var kick_t := fmod(t, 0.5) / 0.5
 		var kick := sin(TAU * (85.0 * exp(-kick_t * 6.0) + 34.0) * kick_t * 0.08) * exp(-kick_t * 8.5) * 0.35
