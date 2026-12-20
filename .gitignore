@@ -1,0 +1,6 @@
+.godot/
+builds/
+*.import
+*.translation
+*.idsig
+.DS_Store
